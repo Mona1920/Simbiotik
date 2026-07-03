@@ -66,27 +66,61 @@ export class DashboardService {
     return { day, month, year };
   }
 
+  private groupBirthdaysByDate(
+    entries: Array<{ name: string; employeeId: string; date: string; daysUntil: number; label: string } | null>,
+  ) {
+    const groups = new Map<string, { daysUntil: number; label: string; date: string; names: string[] }>();
+
+    for (const entry of entries) {
+      if (!entry) continue;
+      const key = entry.date;
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          daysUntil: entry.daysUntil,
+          label: entry.label,
+          date: entry.date,
+          names: [entry.name],
+        });
+      } else {
+        existing.names.push(entry.name);
+      }
+    }
+
+    return Array.from(groups.values()).map((group) => ({
+      daysUntil: group.daysUntil,
+      label: group.label,
+      date: group.date,
+      name: group.names.join(' & '),
+      names: group.names,
+    }));
+  }
+
   private getUpcomingBirthdays(employees: Employee[]) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    return employees
+    const entries = employees
       .map((employee) => {
         const parsed = this.parseDob(employee.dob);
         if (!parsed) return null;
         let next = new Date(today.getFullYear(), parsed.month, parsed.day);
         if (next < today) next = new Date(today.getFullYear() + 1, parsed.month, parsed.day);
         const daysUntil = Math.ceil((next.getTime() - today.getTime()) / 86400000);
+        const month = String(next.getMonth() + 1).padStart(2, '0');
+        const day = String(next.getDate()).padStart(2, '0');
         return {
           name: employee.name,
           employeeId: employee.employeeId,
-          date: next.toISOString().split('T')[0],
+          date: `${next.getFullYear()}-${month}-${day}`,
           daysUntil,
           label: next.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
         };
       })
-      .filter(Boolean)
-      .sort((a, b) => a!.daysUntil - b!.daysUntil)
+      .filter(Boolean);
+
+    return this.groupBirthdaysByDate(entries)
+      .sort((a, b) => a.daysUntil - b.daysUntil)
       .slice(0, 5);
   }
 

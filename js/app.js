@@ -80,6 +80,40 @@ const App = (() => {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   }
 
+  const PASSWORD_TOGGLE_BTN = `
+    <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" title="Show password">
+      <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+      </svg>
+      <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+    </button>`;
+
+  function passwordFieldHtml(id, attrs = '') {
+    return `<div class="password-field">
+      <input type="password" id="${id}" ${attrs} />
+      ${PASSWORD_TOGGLE_BTN}
+    </div>`;
+  }
+
+  function bindPasswordToggles(root = document) {
+    root.querySelectorAll('.password-field').forEach((wrap) => {
+      const input = wrap.querySelector('input');
+      const btn = wrap.querySelector('.password-toggle');
+      if (!input || !btn || btn.dataset.bound) return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.classList.toggle('is-visible', show);
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+        btn.setAttribute('aria-pressed', String(show));
+        btn.title = show ? 'Hide password' : 'Show password';
+      });
+    });
+  }
+
   async function downloadWithAuth(url, filename) {
     try {
       const res = await fetch(url, { headers: API.authHeader() });
@@ -203,7 +237,7 @@ const App = (() => {
                 </div>
                 <div class="form-group">
                   <label for="password">Password</label>
-                  <input type="password" id="password" name="password" placeholder="••••••••" required />
+                  ${passwordFieldHtml('password', 'name="password" placeholder="••••••••" required')}
                 </div>
                 <button class="btn btn-primary" type="submit">Sign In</button>
               </form>
@@ -232,7 +266,7 @@ const App = (() => {
                 </div>
                 <div class="form-group">
                   <label for="setup-password">Password</label>
-                  <input type="password" id="setup-password" minlength="6" required />
+                  ${passwordFieldHtml('setup-password', 'minlength="6" required')}
                 </div>
                 <button class="btn btn-primary" type="submit">Create Admin & Sign In</button>
               </form>
@@ -495,6 +529,7 @@ const App = (() => {
 
   function showOnboardForm() {
     const today = new Date().toISOString().split('T')[0];
+    const maxDob = Validators.maxEmployeeDob();
     const req = '<span class="required">*</span>';
     openModal('Onboard Employee', `
       <form id="onboard-form" class="onboard-form">
@@ -528,7 +563,7 @@ const App = (() => {
           </div>
           <div class="form-row">
             <div class="form-group"><label>Designation ${req}</label><input id="ob-designation" type="text" placeholder="e.g. Senior Developer" required /></div>
-            <div class="form-group"><label>Date of Birth ${req}</label><input id="ob-dob" type="date" required /></div>
+            <div class="form-group"><label>Date of Birth ${req}</label><input id="ob-dob" type="date" max="${maxDob}" required /></div>
           </div>
         </div>
 
@@ -558,7 +593,7 @@ const App = (() => {
             <div class="form-group"><label>Date of Joining ${req}</label><input id="ob-joinDate" type="date" value="${today}" required /></div>
             <div class="form-group"><label>Username ${req}</label><input id="ob-username" type="text" placeholder="e.g. rahul.sharma" required /></div>
           </div>
-          <div class="form-group"><label>Password (portal login) ${req}</label><input id="ob-password" type="password" placeholder="e.g. Pass@123 (min 6 chars)" minlength="6" required /></div>
+          <div class="form-group"><label>Password (portal login) ${req}</label>${passwordFieldHtml('ob-password', 'placeholder="e.g. Pass@123 (min 6 chars)" minlength="6" required')}</div>
         </div>
 
         <div class="form-section">
@@ -687,6 +722,14 @@ const App = (() => {
     });
     document.getElementById('ob-save').addEventListener('click', () => submitOnboard());
 
+    bindPasswordToggles(document.getElementById('onboard-form'));
+
+    // Block invalid DOB selections before submit (18+ age rule).
+    document.getElementById('ob-dob')?.addEventListener('change', (e) => {
+      const err = Validators.dob(e.target.value);
+      e.target.setCustomValidity(err || '');
+    });
+
     const bindDocPreview = (inputId, previewId) => {
       document.getElementById(inputId)?.addEventListener('change', (e) => {
         const files = Array.from(e.target.files || []);
@@ -740,7 +783,7 @@ const App = (() => {
       Validators.required(get('ob-employeeType'), 'Employee Type'),
       !department ? 'Department is required' : null,
       Validators.required(get('ob-designation'), 'Designation'),
-      Validators.required(get('ob-dob'), 'Date of Birth'),
+      Validators.dob(get('ob-dob')),
 
       // Contact Details
       !mobile ? 'Mobile number is required' : (!indianMobileRegex.test(mobile) ? 'Mobile must be a 10-digit Indian number' : null),
@@ -781,6 +824,21 @@ const App = (() => {
     ];
     const err = checks.find(Boolean);
     if (err) { toast(err, 'error'); return; }
+
+    const uniqueErr = Validators.employeeFieldConflict(Store.getEmployees(), {
+      employeeId,
+      email: personalEmail,
+      officeMail,
+      mobile,
+      emergencyMobile,
+      aadhaar,
+      pan,
+      pfNo: get('ob-pfNo'),
+      uan,
+      passport: { number: get('ob-passportNo') },
+      bankDetails: { accountNumber: accNum },
+    });
+    if (uniqueErr) { toast(uniqueErr, 'error'); return; }
 
     const password = get('ob-password');
     if (password.length < 6) {
@@ -932,6 +990,7 @@ const App = (() => {
     const roleOpt = (v) => emp.role === v ? 'selected' : '';
     const typeOpt = (v) => emp.employeeType === v ? 'selected' : '';
     const statusOpt = (v) => emp.status === v ? 'selected' : '';
+    const maxDob = Validators.maxEmployeeDob();
 
     openModal(`Edit Employee — ${emp.name}`, `
       <form id="edit-employee-form" class="onboard-form" data-employee-id="${emp.id}">
@@ -968,7 +1027,7 @@ const App = (() => {
           </div>
           <div class="form-row">
             <div class="form-group"><label>Designation ${req}</label><input id="ed-designation" type="text" value="${escAttr(emp.designation)}" required /></div>
-            <div class="form-group"><label>Date of Birth ${req}</label><input id="ed-dob" type="date" value="${escAttr(emp.dob)}" required /></div>
+            <div class="form-group"><label>Date of Birth ${req}</label><input id="ed-dob" type="date" max="${maxDob}" value="${escAttr(emp.dob)}" required /></div>
           </div>
           <div class="form-row">
             <div class="form-group"><label>Status ${req}</label>
@@ -1116,6 +1175,10 @@ const App = (() => {
     };
     bindDocPreview('ed-id-documents', 'ed-id-doc-preview');
     bindDocPreview('ed-education-documents', 'ed-edu-doc-preview');
+    document.getElementById('ed-dob')?.addEventListener('change', (e) => {
+      const err = Validators.dob(e.target.value);
+      e.target.setCustomValidity(err || '');
+    });
     document.getElementById('ed-save').addEventListener('click', () => submitEditEmployee(employeeId));
   }
 
@@ -1163,7 +1226,7 @@ const App = (() => {
       !employeeType ? 'Employee Type is required' : null,
       !department ? 'Department is required' : null,
       !designation ? 'Designation is required' : null,
-      !dob ? 'Date of Birth is required' : null,
+      Validators.dob(dob),
 
       // Contact
       !mobile ? 'Mobile is required' : (!indianMobileRegex.test(mobile) ? 'Invalid Mobile' : null),
@@ -1204,6 +1267,20 @@ const App = (() => {
     ];
     const err = checks.find(Boolean);
     if (err) { toast(err, 'error'); return; }
+
+    const uniqueErr = Validators.employeeFieldConflict(Store.getEmployees(), {
+      email: personalEmail,
+      officeMail,
+      mobile,
+      emergencyMobile,
+      aadhaar,
+      pan,
+      pfNo: get('ed-pfNo'),
+      uan,
+      passport: { number: get('ed-passportNo') },
+      bankDetails: { accountNumber: get('ed-accNum') },
+    }, employeeId);
+    if (uniqueErr) { toast(uniqueErr, 'error'); return; }
 
     if ([...idDocFiles, ...eduDocFiles].some(f => !isPdfFile(f))) {
       toast('Uploaded documents must be PDF files', 'error');
@@ -2064,6 +2141,8 @@ const App = (() => {
   function bindEvents() { // Global events, not page-specific
     const user = Store.getUser();
     if (!user) {
+      bindPasswordToggles(document.getElementById('app'));
+
       document.getElementById('show-setup')?.addEventListener('click', () => {
         document.getElementById('login-panel').classList.add('hidden');
         document.getElementById('setup-panel').classList.remove('hidden');

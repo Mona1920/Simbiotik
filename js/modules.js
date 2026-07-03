@@ -120,10 +120,37 @@ const Modules = (() => {
     return { day, month, year };
   }
 
+  function groupBirthdaysByDate(entries) {
+    const groups = new Map();
+    for (const entry of entries) {
+      if (!entry) continue;
+      // Same upcoming calendar date → one combined row.
+      const key = entry.date || `${entry.daysUntil}|${entry.label}`;
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          daysUntil: entry.daysUntil,
+          label: entry.label,
+          date: entry.date,
+          names: [entry.name],
+        });
+      } else {
+        existing.names.push(entry.name);
+      }
+    }
+    return Array.from(groups.values()).map((group) => ({
+      daysUntil: group.daysUntil,
+      label: group.label,
+      date: group.date,
+      name: group.names.join(' & '),
+      names: group.names,
+    }));
+  }
+
   function getUpcomingBirthdays(employees) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    return employees
+    const entries = employees
       .filter(e => e.status === 'Active')
       .map((employee) => {
         const parsed = parseDob(employee.dob);
@@ -131,14 +158,19 @@ const Modules = (() => {
         let next = new Date(today.getFullYear(), parsed.month, parsed.day);
         if (next < today) next = new Date(today.getFullYear() + 1, parsed.month, parsed.day);
         const daysUntil = Math.ceil((next - today) / 86400000);
+        const month = String(next.getMonth() + 1).padStart(2, '0');
+        const day = String(next.getDate()).padStart(2, '0');
         return {
           name: employee.name,
           employeeId: employee.employeeId,
+          date: `${next.getFullYear()}-${month}-${day}`,
           daysUntil,
           label: next.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
         };
       })
-      .filter(Boolean)
+      .filter(Boolean);
+
+    return groupBirthdaysByDate(entries)
       .sort((a, b) => a.daysUntil - b.daysUntil)
       .slice(0, 5);
   }
