@@ -172,11 +172,29 @@ export class DashboardService {
     });
   }
 
-  private countsAsPresent(status: string | undefined, isToday: boolean) {
+  private countsAsPresent(status: string | undefined, assumePresentIfMissing: boolean) {
     const normalized = String(status || '').trim();
     if (normalized === 'Absent') return false;
     if (normalized === 'Present' || normalized === 'Late' || normalized === 'Half Day') return true;
-    return isToday && !normalized;
+    return assumePresentIfMissing && !normalized;
+  }
+
+  private countOnLeaveForDate(
+    dateStr: string,
+    activeEmployees: Employee[],
+    approvedLeaves: Leave[],
+  ) {
+    const activeIds = new Set(activeEmployees.map((employee) => this.resolveEmployeeId(employee)));
+    return new Set(
+      approvedLeaves
+        .filter(
+          (leave) =>
+            leave.fromDate <= dateStr
+            && leave.toDate >= dateStr
+            && activeIds.has(this.normalizeEmployeeId(leave.employeeId)),
+        )
+        .map((leave) => this.normalizeEmployeeId(leave.employeeId)),
+    ).size;
   }
 
   private countPresentForDate(
@@ -196,21 +214,23 @@ export class DashboardService {
         .filter((employeeId) => activeIds.has(employeeId)),
     );
 
+    const dayRecords = attendanceRecords.filter((record) => record.date === dateStr);
+    const isToday = dateStr === todayString;
+    const assumePresentIfMissing = isToday || dayRecords.length === 0;
+
     const attendanceByEmployeeId = new Map<string, string>();
-    for (const record of attendanceRecords) {
-      if (record.date !== dateStr) continue;
+    for (const record of dayRecords) {
       const employeeId = this.normalizeEmployeeId(record.employeeId);
       if (!employeeId || !activeIds.has(employeeId) || attendanceByEmployeeId.has(employeeId)) continue;
       attendanceByEmployeeId.set(employeeId, String(record.status || '').trim());
     }
 
     let present = 0;
-    const isToday = dateStr === todayString;
     for (const employee of activeEmployees) {
       const employeeId = this.resolveEmployeeId(employee);
       if (onLeaveIds.has(employeeId)) continue;
       const status = attendanceByEmployeeId.get(employeeId);
-      if (this.countsAsPresent(status, isToday)) present += 1;
+      if (this.countsAsPresent(status, assumePresentIfMissing)) present += 1;
     }
     return present;
   }
@@ -225,6 +245,7 @@ export class DashboardService {
       return {
         labels,
         present: labels.map(() => 0),
+        eligible: labels.map(() => 0),
         total: 0,
         heights: labels.map(() => 0),
       };
@@ -242,12 +263,22 @@ export class DashboardService {
     const present = weekDates.map((dateStr) =>
       this.countPresentForDate(dateStr, activeEmployees, approvedLeaves, attendanceRecords, todayString),
     );
+    const eligible = weekDates.map((dateStr) => {
+      if (dateStr > todayString) return 0;
+      return Math.max(0, total - this.countOnLeaveForDate(dateStr, activeEmployees, approvedLeaves));
+    });
+    const heights = present.map((value, index) => {
+      const dayEligible = eligible[index];
+      if (!dayEligible) return 0;
+      return Math.round((value / dayEligible) * 100);
+    });
 
     return {
       labels,
       present,
+      eligible,
       total,
-      heights: present.map((value) => Math.round((value / total) * 100)),
+      heights,
     };
   }
 

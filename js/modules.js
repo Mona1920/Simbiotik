@@ -222,9 +222,21 @@ const Modules = (() => {
     return {
       labels,
       present: labels.map(() => 0),
+      eligible: labels.map(() => activeCount),
       total: activeCount,
       heights: labels.map(() => 0),
     };
+  }
+
+  function getWeeklyBarHeight(weekly, index) {
+    const present = weekly?.present?.[index] ?? 0;
+    const total = weekly?.total ?? 0;
+    if (!total) return 0;
+    return Math.round((present / total) * 100);
+  }
+
+  function getWeeklyBarLabel(weekly, index) {
+    return String(weekly?.present?.[index] ?? 0);
   }
 
   function statusBadge(status) {
@@ -383,8 +395,12 @@ const Modules = (() => {
           <div class="label">On Leave</div>
           <div class="value">${onLeaveToday.length || attendance.onLeave || 0}</div>
           ${onLeaveToday.length ? `
+            <div class="change">Currently away</div>
             <div class="on-leave-dropdown" id="on-leave-dropdown">
-              <button type="button" class="on-leave-dropdown-toggle" aria-expanded="false" aria-haspopup="listbox" aria-label="Show employees on leave"></button>
+              <button type="button" class="on-leave-dropdown-toggle" aria-expanded="false" aria-haspopup="listbox">
+                <span class="on-leave-dropdown-label">View employees</span>
+                <span class="on-leave-dropdown-chevron" aria-hidden="true">▾</span>
+              </button>
               <div class="on-leave-dropdown-menu" role="listbox" hidden>
                 ${onLeaveToday.map((person) => `
                   <div class="on-leave-dropdown-item" role="option">
@@ -403,18 +419,18 @@ const Modules = (() => {
         <div class="panel">
           <div class="panel-header"><h3>Weekly Attendance</h3></div>
           <div class="panel-body">
-            <div class="chart-bars chart-bars-tall">
+            <div class="chart-bars dashboard-weekly-chart">
               ${weekly.labels.map((label, i) => `
                 <div class="chart-bar-wrap">
-                  <span class="chart-bar-value">${weekly.present[i]}/${weekly.total}</span>
-                  <div class="chart-bar-track">
-                    <div class="chart-bar" style="height:${weekly.heights[i]}%"></div>
+                  <div class="chart-bar-plot">
+                    <span class="chart-bar-value">${getWeeklyBarLabel(weekly, i)}</span>
+                    <div class="chart-bar" style="--bar-height: ${getWeeklyBarHeight(weekly, i)};"></div>
                   </div>
                   <span class="chart-bar-label">${label}</span>
                 </div>
               `).join('')}
             </div>
-            <p class="form-hint" style="margin-top:1rem">Present employees each day (of ${weekly.total} active)</p>
+            <p class="form-hint" style="margin-top:1rem">Present employees this week (of ${weekly.total} active)</p>
           </div>
         </div>
         <div class="dashboard-side-panels">
@@ -953,7 +969,7 @@ const Modules = (() => {
             ${bars.map(b => `
               <div class="chart-bar-wrap">
                 <div class="chart-bar-track">
-                  <div class="chart-bar" style="height:${b.h}%"></div>
+                  <div class="chart-bar" style="--bar-height: ${b.h}%;"></div>
                 </div>
                 <span class="chart-bar-label">${b.label}</span>
               </div>
