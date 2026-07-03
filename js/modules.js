@@ -161,6 +161,25 @@ const Modules = (() => {
     };
   }
 
+  function localTodayString() {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function getDashboardAttendance(dashboard) {
+    if (!dashboard?.attendance) {
+      return { present: 0, absent: 0, onLeave: 0 };
+    }
+    if (dashboard.asOfDate && dashboard.asOfDate !== localTodayString()) {
+      return { present: 0, absent: 0, onLeave: 0 };
+    }
+    const { present = 0, absent = 0, onLeave = 0 } = dashboard.attendance;
+    return { present, absent, onLeave };
+  }
+
   function getWeeklyAttendanceData(employees, dashboard) {
     if (dashboard?.weeklyAttendance) return dashboard.weeklyAttendance;
     const activeCount = employees.filter(e => e.status === 'Active').length || employees.length;
@@ -261,12 +280,13 @@ const Modules = (() => {
     const ownLeaves = Store.getLeaves().filter(l => Store.isOwnLeave(l, user) && Store.isLeaveActive(l));
     const pending = role === 'employee'
       ? ownLeaves.filter(l => l.status === 'Pending').length
-      : Store.getLeaves().filter(l => Store.isLeaveActive(l) && l.status === 'Pending').length;
-    const attendance = dashboard?.attendance || Store.getAttendance();
+      : (dashboard?.leaveRequests ?? Store.getLeaves().filter(l => Store.isLeaveActive(l) && l.status === 'Pending').length);
+    const attendance = getDashboardAttendance(dashboard);
     const weekly = getWeeklyAttendanceData(employees, dashboard);
     const birthdays = dashboard?.upcomingBirthdays || getUpcomingBirthdays(employees);
     const holiday = dashboard?.nextHoliday || getNextHoliday();
-    const totalEmployees = dashboard?.totalEmployees ?? employees.length;
+    const activeCount = employees.filter(e => e.status === 'Active').length;
+    const totalEmployees = dashboard?.totalEmployees ?? (activeCount || employees.length);
 
     return `
       <div class="stats-grid">
@@ -289,6 +309,11 @@ const Modules = (() => {
           <div class="label">On Leave</div>
           <div class="value">${attendance.onLeave ?? 0}</div>
           <div class="change">Currently away</div>
+        </div>
+        <div class="stat-card accent-purple">
+          <div class="label">Absent Today</div>
+          <div class="value">${attendance.absent ?? 0}</div>
+          <div class="change">Not present and not on leave</div>
         </div>
       </div>
       <div class="dashboard-panels">

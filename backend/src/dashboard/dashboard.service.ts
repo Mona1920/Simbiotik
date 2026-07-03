@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Employee } from '../employees/schemas/employee.schema';
 import { Leave } from '../leaves/schemas/leave.schema';
+import { Attendance } from '../attendance/attendance.schema';
 
 const HOLIDAYS_2026 = [
   { name: "New Year's Day", date: '2026-01-01', day: 'Thursday' },
@@ -17,12 +18,33 @@ const HOLIDAYS_2026 = [
   { name: 'Christmas Day', date: '2026-12-25', day: 'Friday' },
 ];
 
+const PRESENT_STATUSES = new Set(['Present']);
+
 @Injectable()
 export class DashboardService {
   constructor(
     @InjectModel(Employee.name) private employeeModel: Model<Employee>,
     @InjectModel(Leave.name) private leaveModel: Model<Leave>,
+    @InjectModel(Attendance.name) private attendanceModel: Model<Attendance>,
   ) {}
+
+  /** Local calendar date (YYYY-MM-DD) — avoids UTC off-by-one around midnight. */
+  private todayString() {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  }
+
+  private normalizeEmployeeId(value: unknown) {
+    return String(value ?? '').trim().toUpperCase();
+  }
+
+  private resolveEmployeeId(employee: Employee) {
+    return this.normalizeEmployeeId(employee.employeeId || employee._id);
+  }
 
   private parseDob(dob?: string) {
     if (!dob) return null;
@@ -100,26 +122,72 @@ export class DashboardService {
     };
   }
 
+  private isPresentStatus(status?: string) {
+    return PRESENT_STATUSES.has(String(status || '').trim());
+  }
+
   async getStats() {
-    const [employees, pendingLeaves, onLeave] = await Promise.all([
-      this.employeeModel.find({ status: 'Active' }).exec(),
+    const todayString = this.todayString();
+
+    const [employees, pendingLeaves, approvedLeaves, attendanceRecords] = await Promise.all([
+      this.employeeModel.find().exec(),
       this.leaveModel.countDocuments({ status: 'Pending' }),
-      this.leaveModel.countDocuments({ status: 'Approved' }),
+      this.leaveModel.find({
+        status: 'Approved',
+        fromDate: { $lte: todayString },
+        toDate: { $gte: todayString },
+      }).exec(),
+      this.attendanceModel.find({ date: todayString }).exec(),
     ]);
 
-    const activeCount = employees.length;
+    const allEmployees = employees || [];
+    const activeEmployees = allEmployees.filter((employee) => employee.status === 'Active');
+    const totalEmployees = activeEmployees.length;
+
+    const employeeIds = new Set(allEmployees.map((employee) => this.resolveEmployeeId(employee)));
+
+    const onLeaveEmployeeIds = new Set(
+      approvedLeaves
+        .filter((leave) => employeeIds.has(this.normalizeEmployeeId(leave.employeeId)))
+        .map((leave) => this.normalizeEmployeeId(leave.employeeId)),
+    );
+
+    const attendanceByEmployeeId = new Map<string, string>();
+    for (const record of attendanceRecords || []) {
+      const employeeId = this.normalizeEmployeeId(record.employeeId);
+      if (!employeeId || !employeeIds.has(employeeId)) continue;
+      if (!attendanceByEmployeeId.has(employeeId)) {
+        attendanceByEmployeeId.set(employeeId, String(record.status || '').trim());
+      }
+    }
+
+    let presentToday = 0;
+    for (const employee of activeEmployees) {
+      const employeeId = this.resolveEmployeeId(employee);
+      if (onLeaveEmployeeIds.has(employeeId)) continue;
+
+      const status = attendanceByEmployeeId.get(employeeId);
+      if (status === 'Absent') continue;
+      if (status === undefined || this.isPresentStatus(status)) {
+        presentToday += 1;
+      }
+    }
+
+    const onLeave = onLeaveEmployeeIds.size;
+    const absentToday = Math.max(0, totalEmployees - presentToday - onLeave);
 
     return {
-      totalEmployees: activeCount,
+      asOfDate: todayString,
+      totalEmployees,
       onLeave,
       leaveRequests: pendingLeaves,
       attendance: {
-        present: Math.round(activeCount * 0.9),
-        absent: Math.max(0, activeCount - Math.round(activeCount * 0.9) - onLeave),
+        present: presentToday,
+        absent: absentToday,
         onLeave,
       },
-      weeklyAttendance: this.getWeeklyAttendance(activeCount),
-      upcomingBirthdays: this.getUpcomingBirthdays(employees),
+      weeklyAttendance: this.getWeeklyAttendance(totalEmployees),
+      upcomingBirthdays: this.getUpcomingBirthdays(activeEmployees),
       nextHoliday: this.getNextHoliday(),
     };
   }

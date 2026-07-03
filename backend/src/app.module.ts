@@ -19,6 +19,7 @@ import { Payroll, PayrollSchema } from './payroll/schemas/payroll.schema';
 import { Performance, PerformanceSchema } from './performance/schemas/performance.schema';
 import { Feedback, FeedbackSchema } from './performance/schemas/feedback.schema';
 import { Leave, LeaveSchema } from './leaves/schemas/leave.schema';
+import { Attendance, AttendanceSchema } from './attendance/attendance.schema';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { Leave, LeaveSchema } from './leaves/schemas/leave.schema';
       { name: Performance.name, schema: PerformanceSchema },
       { name: Feedback.name, schema: FeedbackSchema },
       { name: Leave.name, schema: LeaveSchema },
+      { name: Attendance.name, schema: AttendanceSchema },
     ]),
     JwtModule.register({
       global: true,

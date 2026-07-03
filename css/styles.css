@@ -425,6 +425,7 @@ body {
 .stat-card.accent-green { border-left: 4px solid var(--success); }
 .stat-card.accent-amber { border-left: 4px solid var(--warning); }
 .stat-card.accent-red { border-left: 4px solid var(--danger); }
+.stat-card.accent-purple { border-left: 4px solid #7c3aed; }
 
 /* ── Panels & Tables ── */
 .panel {

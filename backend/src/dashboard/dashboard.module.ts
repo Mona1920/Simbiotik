@@ -4,11 +4,13 @@ import { DashboardController } from './dashboard.controller';
 import { DashboardService } from './dashboard.service';
 import { Employee, EmployeeSchema } from '../employees/schemas/employee.schema';
 import { Leave, LeaveSchema } from '../leaves/schemas/leave.schema';
+import { Attendance, AttendanceSchema } from '../attendance/attendance.schema';
 
 @Module({
   imports: [MongooseModule.forFeature([
     { name: Employee.name, schema: EmployeeSchema },
     { name: Leave.name, schema: LeaveSchema },
+    { name: Attendance.name, schema: AttendanceSchema },
   ])],
   controllers: [DashboardController],
   providers: [DashboardService],
