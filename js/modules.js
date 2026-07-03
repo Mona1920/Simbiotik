@@ -197,11 +197,17 @@ const Modules = (() => {
   }
 
   function localTodayString() {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  }
+
+  function getPresentTodayCount(totalEmployees, onLeaveToday, dashboard) {
+    const onLeaveCount = onLeaveToday.length || dashboard?.attendance?.onLeave || dashboard?.onLeave || 0;
+    return Math.max(0, totalEmployees - onLeaveCount);
   }
 
   function getDashboardAttendance(dashboard) {
@@ -230,9 +236,9 @@ const Modules = (() => {
 
   function getWeeklyBarHeight(weekly, index) {
     const present = weekly?.present?.[index] ?? 0;
-    const total = weekly?.total ?? 0;
-    if (!total) return 0;
-    return Math.round((present / total) * 100);
+    const eligible = weekly?.eligible?.[index] ?? weekly?.total ?? 0;
+    if (!eligible) return 0;
+    return Math.round((present / eligible) * 100);
   }
 
   function getWeeklyBarLabel(weekly, index) {
@@ -373,6 +379,7 @@ const Modules = (() => {
     const holiday = dashboard?.nextHoliday || getNextHoliday();
     const activeCount = employees.filter(e => e.status === 'Active').length;
     const totalEmployees = dashboard?.totalEmployees ?? (activeCount || employees.length);
+    const presentToday = getPresentTodayCount(totalEmployees, onLeaveToday, dashboard);
 
     return `
       <div class="stats-grid">
@@ -388,7 +395,7 @@ const Modules = (() => {
         </div>
         <div class="stat-card accent-green">
           <div class="label">Present Today</div>
-          <div class="value">${attendance.present ?? 0}</div>
+          <div class="value">${presentToday}</div>
           <div class="change">Attendance tracked</div>
         </div>
         <div class="stat-card accent-red">
@@ -422,9 +429,9 @@ const Modules = (() => {
             <div class="chart-bars dashboard-weekly-chart">
               ${weekly.labels.map((label, i) => `
                 <div class="chart-bar-wrap">
+                  <span class="chart-bar-value">${getWeeklyBarLabel(weekly, i)}</span>
                   <div class="chart-bar-plot">
-                    <span class="chart-bar-value">${getWeeklyBarLabel(weekly, i)}</span>
-                    <div class="chart-bar" style="--bar-height: ${getWeeklyBarHeight(weekly, i)};"></div>
+                    <div class="weekly-bar" style="--bar-height: ${getWeeklyBarHeight(weekly, i)};"></div>
                   </div>
                   <span class="chart-bar-label">${label}</span>
                 </div>
