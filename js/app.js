@@ -1657,10 +1657,7 @@ const App = (() => {
     });
 
     root.querySelectorAll('.on-leave-dropdown-item').forEach((item) => {
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeDropdown();
-      });
+      item.addEventListener('click', (e) => e.stopPropagation());
     });
 
     if (!window.__onLeaveDropdownBound) {

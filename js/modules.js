@@ -387,19 +387,16 @@ const Modules = (() => {
               <button type="button" class="on-leave-dropdown-toggle" aria-expanded="false" aria-haspopup="listbox" aria-label="Show employees on leave"></button>
               <div class="on-leave-dropdown-menu" role="listbox" hidden>
                 ${onLeaveToday.map((person) => `
-                  <button type="button" class="on-leave-dropdown-item" role="option" data-employee-id="${escText(person.employeeId)}">
+                  <div class="on-leave-dropdown-item" role="option">
                     <span class="on-leave-item-name">${escText(person.name)}</span>
+                    <span class="on-leave-item-id">${escText(person.employeeId)}</span>
                     <span class="on-leave-item-meta">${escText(leaveTypeLabel(person.leaveType))}</span>
-                  </button>
+                    <span class="on-leave-item-dates">${formatDate(person.fromDate)} – ${formatDate(person.toDate)}</span>
+                  </div>
                 `).join('')}
               </div>
             </div>
           ` : '<div class="change on-leave-empty">No one on leave today</div>'}
-        </div>
-        <div class="stat-card accent-purple">
-          <div class="label">Absent Today</div>
-          <div class="value">${attendance.absent ?? 0}</div>
-          <div class="change">Not present and not on leave</div>
         </div>
       </div>
       <div class="dashboard-panels">
@@ -409,13 +406,15 @@ const Modules = (() => {
             <div class="chart-bars chart-bars-tall">
               ${weekly.labels.map((label, i) => `
                 <div class="chart-bar-wrap">
-                  <span class="chart-bar-value">${weekly.present[i]}</span>
-                  <div class="chart-bar" style="height:${weekly.heights[i]}%"></div>
-                  <span>${label}</span>
+                  <span class="chart-bar-value">${weekly.present[i]}/${weekly.total}</span>
+                  <div class="chart-bar-track">
+                    <div class="chart-bar" style="height:${weekly.heights[i]}%"></div>
+                  </div>
+                  <span class="chart-bar-label">${label}</span>
                 </div>
               `).join('')}
             </div>
-            <p class="form-hint" style="margin-top:1rem">Present employees this week (of ${weekly.total} active)</p>
+            <p class="form-hint" style="margin-top:1rem">Present employees each day (of ${weekly.total} active)</p>
           </div>
         </div>
         <div class="dashboard-side-panels">
@@ -953,8 +952,10 @@ const Modules = (() => {
           <div class="chart-bars">
             ${bars.map(b => `
               <div class="chart-bar-wrap">
-                <div class="chart-bar" style="height:${b.h}%"></div>
-                <span>${b.label}</span>
+                <div class="chart-bar-track">
+                  <div class="chart-bar" style="height:${b.h}%"></div>
+                </div>
+                <span class="chart-bar-label">${b.label}</span>
               </div>
             `).join('')}
           </div>
