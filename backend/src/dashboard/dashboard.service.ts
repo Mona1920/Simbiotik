@@ -99,13 +99,16 @@ export class DashboardService {
   private getUpcomingBirthdays(employees: Employee[]) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const currentMonth = today.getMonth();
 
     const entries = employees
       .map((employee) => {
         const parsed = this.parseDob(employee.dob);
         if (!parsed) return null;
-        let next = new Date(today.getFullYear(), parsed.month, parsed.day);
-        if (next < today) next = new Date(today.getFullYear() + 1, parsed.month, parsed.day);
+        // Only birthdays still coming up in the current calendar month.
+        if (parsed.month !== currentMonth) return null;
+        const next = new Date(today.getFullYear(), parsed.month, parsed.day);
+        if (next.getTime() < today.getTime()) return null;
         const daysUntil = Math.ceil((next.getTime() - today.getTime()) / 86400000);
         const month = String(next.getMonth() + 1).padStart(2, '0');
         const day = String(next.getDate()).padStart(2, '0');
@@ -120,8 +123,7 @@ export class DashboardService {
       .filter(Boolean);
 
     return this.groupBirthdaysByDate(entries)
-      .sort((a, b) => a.daysUntil - b.daysUntil)
-      .slice(0, 5);
+      .sort((a, b) => a.daysUntil - b.daysUntil);
   }
 
   private getNextHoliday() {
@@ -143,17 +145,140 @@ export class DashboardService {
     };
   }
 
-  private getWeeklyAttendance(activeCount: number) {
+  private formatDateString(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  private parseDateString(dateStr: string) {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    return new Date(year, month - 1, day);
+  }
+
+  /** Monday–Sunday date strings for the week containing today (app calendar). */
+  private getCurrentWeekDateStrings() {
+    const today = this.parseDateString(this.todayString());
+    const weekday = today.getDay();
+    const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + mondayOffset);
+
+    return Array.from({ length: 7 }, (_, index) => {
+      const day = new Date(monday);
+      day.setDate(monday.getDate() + index);
+      return this.formatDateString(day);
+    });
+  }
+
+  private countsAsPresent(status: string | undefined, isToday: boolean) {
+    const normalized = String(status || '').trim();
+    if (normalized === 'Absent') return false;
+    if (normalized === 'Present' || normalized === 'Late' || normalized === 'Half Day') return true;
+    return isToday && !normalized;
+  }
+
+  private countPresentForDate(
+    dateStr: string,
+    activeEmployees: Employee[],
+    approvedLeaves: Leave[],
+    attendanceRecords: Attendance[],
+    todayString: string,
+  ) {
+    if (dateStr > todayString) return 0;
+
+    const activeIds = new Set(activeEmployees.map((employee) => this.resolveEmployeeId(employee)));
+    const onLeaveIds = new Set(
+      approvedLeaves
+        .filter((leave) => leave.fromDate <= dateStr && leave.toDate >= dateStr)
+        .map((leave) => this.normalizeEmployeeId(leave.employeeId))
+        .filter((employeeId) => activeIds.has(employeeId)),
+    );
+
+    const attendanceByEmployeeId = new Map<string, string>();
+    for (const record of attendanceRecords) {
+      if (record.date !== dateStr) continue;
+      const employeeId = this.normalizeEmployeeId(record.employeeId);
+      if (!employeeId || !activeIds.has(employeeId) || attendanceByEmployeeId.has(employeeId)) continue;
+      attendanceByEmployeeId.set(employeeId, String(record.status || '').trim());
+    }
+
+    let present = 0;
+    const isToday = dateStr === todayString;
+    for (const employee of activeEmployees) {
+      const employeeId = this.resolveEmployeeId(employee);
+      if (onLeaveIds.has(employeeId)) continue;
+      const status = attendanceByEmployeeId.get(employeeId);
+      if (this.countsAsPresent(status, isToday)) present += 1;
+    }
+    return present;
+  }
+
+  private async getWeeklyAttendance(activeEmployees: Employee[]) {
     const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const rates = [0.92, 0.9, 0.88, 0.91, 0.86, 0.35, 0.12];
-    const present = rates.map((rate) => Math.max(0, Math.round(activeCount * rate)));
-    const max = Math.max(...present, 1);
+    const total = activeEmployees.length;
+    const weekDates = this.getCurrentWeekDateStrings();
+    const todayString = this.todayString();
+
+    if (!total) {
+      return {
+        labels,
+        present: labels.map(() => 0),
+        total: 0,
+        heights: labels.map(() => 0),
+      };
+    }
+
+    const [attendanceRecords, approvedLeaves] = await Promise.all([
+      this.attendanceModel.find({ date: { $in: weekDates } }).exec(),
+      this.leaveModel.find({
+        status: 'Approved',
+        fromDate: { $lte: weekDates[6] },
+        toDate: { $gte: weekDates[0] },
+      }).exec(),
+    ]);
+
+    const present = weekDates.map((dateStr) =>
+      this.countPresentForDate(dateStr, activeEmployees, approvedLeaves, attendanceRecords, todayString),
+    );
+
     return {
       labels,
       present,
-      total: activeCount,
-      heights: present.map((value) => Math.round((value / max) * 100)),
+      total,
+      heights: present.map((value) => Math.round((value / total) * 100)),
     };
+  }
+
+  private buildOnLeaveTodayList(activeEmployees: Employee[], approvedLeaves: Leave[]) {
+    const activeById = new Map(
+      activeEmployees.map((employee) => [this.resolveEmployeeId(employee), employee]),
+    );
+    const seen = new Set<string>();
+    const list: Array<{
+      name: string;
+      employeeId: string;
+      leaveType: string;
+      fromDate: string;
+      toDate: string;
+    }> = [];
+
+    for (const leave of approvedLeaves) {
+      const employeeId = this.normalizeEmployeeId(leave.employeeId);
+      if (!activeById.has(employeeId) || seen.has(employeeId)) continue;
+      seen.add(employeeId);
+      const employee = activeById.get(employeeId)!;
+      list.push({
+        name: employee.name || leave.employeeName,
+        employeeId: String(employee.employeeId || employeeId),
+        leaveType: leave.leaveType,
+        fromDate: leave.fromDate,
+        toDate: leave.toDate,
+      });
+    }
+
+    return list.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   private isPresentStatus(status?: string) {
@@ -178,18 +303,20 @@ export class DashboardService {
     const activeEmployees = allEmployees.filter((employee) => employee.status === 'Active');
     const totalEmployees = activeEmployees.length;
 
-    const employeeIds = new Set(allEmployees.map((employee) => this.resolveEmployeeId(employee)));
+    const activeEmployeeIds = new Set(activeEmployees.map((employee) => this.resolveEmployeeId(employee)));
 
     const onLeaveEmployeeIds = new Set(
       approvedLeaves
-        .filter((leave) => employeeIds.has(this.normalizeEmployeeId(leave.employeeId)))
+        .filter((leave) => activeEmployeeIds.has(this.normalizeEmployeeId(leave.employeeId)))
         .map((leave) => this.normalizeEmployeeId(leave.employeeId)),
     );
+
+    const onLeaveToday = this.buildOnLeaveTodayList(activeEmployees, approvedLeaves);
 
     const attendanceByEmployeeId = new Map<string, string>();
     for (const record of attendanceRecords || []) {
       const employeeId = this.normalizeEmployeeId(record.employeeId);
-      if (!employeeId || !employeeIds.has(employeeId)) continue;
+      if (!employeeId || !activeEmployeeIds.has(employeeId)) continue;
       if (!attendanceByEmployeeId.has(employeeId)) {
         attendanceByEmployeeId.set(employeeId, String(record.status || '').trim());
       }
@@ -207,20 +334,21 @@ export class DashboardService {
       }
     }
 
-    const onLeave = onLeaveEmployeeIds.size;
+    const onLeave = onLeaveToday.length;
     const absentToday = Math.max(0, totalEmployees - presentToday - onLeave);
 
     return {
       asOfDate: todayString,
       totalEmployees,
       onLeave,
+      onLeaveToday,
       leaveRequests: pendingLeaves,
       attendance: {
         present: presentToday,
         absent: absentToday,
         onLeave,
       },
-      weeklyAttendance: this.getWeeklyAttendance(totalEmployees),
+      weeklyAttendance: await this.getWeeklyAttendance(activeEmployees),
       upcomingBirthdays: this.getUpcomingBirthdays(activeEmployees),
       nextHoliday: this.getNextHoliday(),
     };

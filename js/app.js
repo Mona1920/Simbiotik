@@ -1627,7 +1627,57 @@ const App = (() => {
     downloadWithAuth(url, filename);
   }
 
+  function bindOnLeaveDropdown() {
+    const root = document.getElementById('on-leave-dropdown');
+    if (!root) return;
+
+    const toggle = root.querySelector('.on-leave-dropdown-toggle');
+    const menu = root.querySelector('.on-leave-dropdown-menu');
+    if (!toggle || !menu) return;
+
+    const closeDropdown = () => {
+      root.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+      menu.setAttribute('hidden', '');
+    };
+
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !root.classList.contains('open');
+      document.querySelectorAll('.on-leave-dropdown.open').forEach((dropdown) => {
+        if (dropdown === root) return;
+        dropdown.classList.remove('open');
+        dropdown.querySelector('.on-leave-dropdown-toggle')?.setAttribute('aria-expanded', 'false');
+        dropdown.querySelector('.on-leave-dropdown-menu')?.setAttribute('hidden', '');
+      });
+      root.classList.toggle('open', willOpen);
+      toggle.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) menu.removeAttribute('hidden');
+      else menu.setAttribute('hidden', '');
+    });
+
+    root.querySelectorAll('.on-leave-dropdown-item').forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeDropdown();
+      });
+    });
+
+    if (!window.__onLeaveDropdownBound) {
+      window.__onLeaveDropdownBound = true;
+      document.addEventListener('click', () => {
+        document.querySelectorAll('.on-leave-dropdown.open').forEach((dropdown) => {
+          dropdown.classList.remove('open');
+          dropdown.querySelector('.on-leave-dropdown-toggle')?.setAttribute('aria-expanded', 'false');
+          dropdown.querySelector('.on-leave-dropdown-menu')?.setAttribute('hidden', '');
+        });
+      });
+    }
+  }
+
   function bindPageEvents(user) {
+    bindOnLeaveDropdown();
+
     document.getElementById('sub-tab-select')?.addEventListener('change', (e) => {
       const val = e.target.value;
       const opt = e.target.selectedOptions[0];

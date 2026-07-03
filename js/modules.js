@@ -150,13 +150,17 @@ const Modules = (() => {
   function getUpcomingBirthdays(employees) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const currentMonth = today.getMonth();
+
     const entries = employees
       .filter(e => e.status === 'Active')
       .map((employee) => {
         const parsed = parseDob(employee.dob);
         if (!parsed) return null;
-        let next = new Date(today.getFullYear(), parsed.month, parsed.day);
-        if (next < today) next = new Date(today.getFullYear() + 1, parsed.month, parsed.day);
+        // Only birthdays still coming up in the current calendar month.
+        if (parsed.month !== currentMonth) return null;
+        const next = new Date(today.getFullYear(), parsed.month, parsed.day);
+        if (next < today) return null;
         const daysUntil = Math.ceil((next - today) / 86400000);
         const month = String(next.getMonth() + 1).padStart(2, '0');
         const day = String(next.getDate()).padStart(2, '0');
@@ -171,8 +175,7 @@ const Modules = (() => {
       .filter(Boolean);
 
     return groupBirthdaysByDate(entries)
-      .sort((a, b) => a.daysUntil - b.daysUntil)
-      .slice(0, 5);
+      .sort((a, b) => a.daysUntil - b.daysUntil);
   }
 
   function getNextHoliday() {
@@ -216,14 +219,11 @@ const Modules = (() => {
     if (dashboard?.weeklyAttendance) return dashboard.weeklyAttendance;
     const activeCount = employees.filter(e => e.status === 'Active').length || employees.length;
     const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const rates = [0.92, 0.9, 0.88, 0.91, 0.86, 0.35, 0.12];
-    const present = rates.map(rate => Math.max(0, Math.round(activeCount * rate)));
-    const max = Math.max(...present, 1);
     return {
       labels,
-      present,
+      present: labels.map(() => 0),
       total: activeCount,
-      heights: present.map(value => Math.round((value / max) * 100))
+      heights: labels.map(() => 0),
     };
   }
 
@@ -305,6 +305,47 @@ const Modules = (() => {
       </div>`;
   }
 
+  function getOnLeaveTodayList(employees, dashboard) {
+    if (dashboard?.onLeaveToday?.length) return dashboard.onLeaveToday;
+    const today = localTodayString();
+    const activeById = new Map(
+      employees
+        .filter((employee) => employee.status === 'Active')
+        .map((employee) => [String(employee.employeeId || employee.id).toUpperCase(), employee]),
+    );
+    const seen = new Set();
+    const list = [];
+
+    for (const leave of Store.getLeaves()) {
+      if (leave.status !== 'Approved') continue;
+      if (leave.fromDate > today || leave.toDate < today) continue;
+      const employeeId = String(leave.employeeId || '').toUpperCase();
+      if (!activeById.has(employeeId) || seen.has(employeeId)) continue;
+      seen.add(employeeId);
+      const employee = activeById.get(employeeId);
+      list.push({
+        name: employee?.name || leave.employeeName || employeeId,
+        employeeId: employee?.employeeId || employeeId,
+        leaveType: leave.leaveType,
+        fromDate: leave.fromDate,
+        toDate: leave.toDate,
+      });
+    }
+
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function leaveTypeLabel(type) {
+    return type === 'sick' ? 'Sick Leave' : type === 'annual' ? 'Annual Leave' : (type || 'Leave');
+  }
+
+  function escText(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function renderDashboard(user) {
     const employees = Store.getEmployees();
     const dashboard = Store.getDashboard();
@@ -314,6 +355,7 @@ const Modules = (() => {
       ? ownLeaves.filter(l => l.status === 'Pending').length
       : (dashboard?.leaveRequests ?? Store.getLeaves().filter(l => Store.isLeaveActive(l) && l.status === 'Pending').length);
     const attendance = getDashboardAttendance(dashboard);
+    const onLeaveToday = getOnLeaveTodayList(employees, dashboard);
     const weekly = getWeeklyAttendanceData(employees, dashboard);
     const birthdays = dashboard?.upcomingBirthdays || getUpcomingBirthdays(employees);
     const holiday = dashboard?.nextHoliday || getNextHoliday();
@@ -339,8 +381,20 @@ const Modules = (() => {
         </div>
         <div class="stat-card accent-red">
           <div class="label">On Leave</div>
-          <div class="value">${attendance.onLeave ?? 0}</div>
-          <div class="change">Currently away</div>
+          <div class="value">${onLeaveToday.length || attendance.onLeave || 0}</div>
+          ${onLeaveToday.length ? `
+            <div class="on-leave-dropdown" id="on-leave-dropdown">
+              <button type="button" class="on-leave-dropdown-toggle" aria-expanded="false" aria-haspopup="listbox" aria-label="Show employees on leave"></button>
+              <div class="on-leave-dropdown-menu" role="listbox" hidden>
+                ${onLeaveToday.map((person) => `
+                  <button type="button" class="on-leave-dropdown-item" role="option" data-employee-id="${escText(person.employeeId)}">
+                    <span class="on-leave-item-name">${escText(person.name)}</span>
+                    <span class="on-leave-item-meta">${escText(leaveTypeLabel(person.leaveType))}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : '<div class="change on-leave-empty">No one on leave today</div>'}
         </div>
         <div class="stat-card accent-purple">
           <div class="label">Absent Today</div>
@@ -380,7 +434,7 @@ const Modules = (() => {
           <div class="panel">
             <div class="panel-header"><h3>Upcoming Birthdays</h3></div>
             <div class="panel-body" style="padding:0">
-              ${birthdays.length === 0 ? '<div class="empty-state"><p>No birthdays on file</p></div>' : `
+              ${birthdays.length === 0 ? '<div class="empty-state"><p>No upcoming birthdays this month</p></div>' : `
                 <ul class="birthday-list">
                   ${birthdays.map(b => `
                     <li class="birthday-item">
