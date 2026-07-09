@@ -11,6 +11,7 @@ import { CandidatesModule } from './candidates/candidates.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { PerformanceModule } from './performance/performance.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { SeparationsModule } from './separations/separations.module';
 import { User, UserSchema } from './auth/schemas/user.schema';
 import { Employee, EmployeeSchema } from './employees/schemas/employee.schema';
 import { Job, JobSchema } from './jobs/schemas/job.schema';
@@ -20,6 +21,8 @@ import { Performance, PerformanceSchema } from './performance/schemas/performanc
 import { Feedback, FeedbackSchema } from './performance/schemas/feedback.schema';
 import { Leave, LeaveSchema } from './leaves/schemas/leave.schema';
 import { Attendance, AttendanceSchema } from './attendance/attendance.schema';
+import { Separation, SeparationSchema } from './separations/schemas/separation.schema';
+import { SeparationPolicy, SeparationPolicySchema } from './separations/schemas/separation-policy.schema';
 
 @Module({
   imports: [
@@ -34,6 +37,8 @@ import { Attendance, AttendanceSchema } from './attendance/attendance.schema';
       { name: Feedback.name, schema: FeedbackSchema },
       { name: Leave.name, schema: LeaveSchema },
       { name: Attendance.name, schema: AttendanceSchema },
+      { name: Separation.name, schema: SeparationSchema },
+      { name: SeparationPolicy.name, schema: SeparationPolicySchema },
     ]),
     JwtModule.register({
       global: true,
@@ -48,6 +53,7 @@ import { Attendance, AttendanceSchema } from './attendance/attendance.schema';
     PayrollModule,
     PerformanceModule,
     DashboardModule,
+    SeparationsModule,
   ],
   controllers: [AppController],
   providers: [SeedService],

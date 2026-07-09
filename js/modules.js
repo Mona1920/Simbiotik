@@ -6,13 +6,15 @@ const Modules = (() => {
     recruitment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>',
     payroll: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
     performance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
-    reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>'
+    reports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+    separation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>'
   };
 
   const ROLE_NAV = {
     admin: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'employees', label: 'Employees', icon: 'employees' },
+      { id: 'separation', label: 'Separation Management', icon: 'separation' },
       { id: 'leave', label: 'Leave Request', icon: 'leave' },
       { id: 'recruitment', label: 'Recruitment', icon: 'recruitment' },
       { id: 'payroll', label: 'Payroll', icon: 'payroll' },
@@ -22,6 +24,7 @@ const Modules = (() => {
     hr_manager: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'employees', label: 'Employees', icon: 'employees' },
+      { id: 'separation', label: 'Separation Management', icon: 'separation' },
       { id: 'leave', label: 'Leave Request', icon: 'leave' },
       { id: 'recruitment', label: 'Recruitment', icon: 'recruitment' },
       { id: 'payroll', label: 'Payroll', icon: 'payroll' },
@@ -30,18 +33,21 @@ const Modules = (() => {
     employee: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'leave', label: 'Leave Request', icon: 'leave' },
+      { id: 'separation', label: 'Separation Management', icon: 'separation' },
       { id: 'recruitment', label: 'Recruitment', icon: 'recruitment' },
       { id: 'payroll', label: 'Payroll', icon: 'payroll' }
     ],
     project_manager: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'leave', label: 'Leave Request', icon: 'leave' },
+      { id: 'separation', label: 'Separation Management', icon: 'separation' },
       { id: 'recruitment', label: 'Recruitment', icon: 'recruitment' },
       { id: 'payroll', label: 'Payroll', icon: 'payroll' }
     ],
     reporting_manager: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'leave', label: 'Leave Request', icon: 'leave' },
+      { id: 'separation', label: 'Separation Management', icon: 'separation' },
       { id: 'recruitment', label: 'Recruitment', icon: 'recruitment' },
       { id: 'payroll', label: 'Payroll', icon: 'payroll' },
       { id: 'performance', label: 'Performance', icon: 'performance' }
@@ -79,6 +85,7 @@ const Modules = (() => {
 
   function getDefaultSub(page, user) {
     if (page === 'leave' && user && isLeaveApprover(user)) return 'approval';
+    if (page === 'separation') return SeparationPages.defaultSub(user);
     const role = effectiveRole(user?.role);
     if (page === 'payroll' && user && ['admin', 'hr_manager', 'ca'].includes(role)) return 'list';
     return DEFAULT_SUB[page] || '';
@@ -990,6 +997,7 @@ const Modules = (() => {
     dashboard: 'Main Dashboard',
     leave: 'Leave Request',
     employees: 'Employees',
+    separation: 'Separation Management',
     recruitment: 'Recruitment',
     payroll: 'Payroll',
     performance: 'Performance',
@@ -997,6 +1005,7 @@ const Modules = (() => {
   };
 
   const DEFAULT_SUB = {
+    separation: 'dashboard',
     leave: 'apply',
     payroll: 'payslip',
     recruitment: 'jobs'
@@ -1004,8 +1013,8 @@ const Modules = (() => {
 
   function render(page, user, subPage) {
     const sp = subPage || getDefaultSub(page, user);
-    const subTabs = ['leave', 'payroll', 'recruitment'].includes(page)
-      ? renderSubTabs(page, user, sp)
+    const subTabs = ['leave', 'payroll', 'recruitment', 'separation'].includes(page)
+      ? (page === 'separation' ? '' : renderSubTabs(page, user, sp))
       : '';
 
     let content = '';
@@ -1013,6 +1022,7 @@ const Modules = (() => {
       case 'dashboard': content = renderDashboard(user); break;
       case 'leave': content = renderLeave(user, sp); break;
       case 'employees': content = renderEmployees(user); break;
+      case 'separation': content = SeparationPages.render(user, sp); break;
       case 'recruitment': content = renderRecruitment(user, sp); break;
       case 'payroll': content = renderPayroll(user, sp); break;
       case 'performance': content = renderPerformance(user); break;

@@ -337,19 +337,35 @@ const App = (() => {
     const canEmployees = Modules.canAccess(user, 'employees.view');
     const canRecruitment = Modules.canAccess(user, 'recruitment.pipeline');
 
-    const [leaves, employees, jobs, candidates, payrolls, taxForms, performance, templates, dashboard] = await Promise.all([
+    const isHR = SeparationPages.can(user, 'hr');
+
+    const canReports = SeparationPages.can(user, 'reports');
+
+    const [leaves, employees, jobs, candidates, payrolls, taxForms, performance, templates, dashboard, separations, policy, sepDash, sepReports, sepNotifs, sepStatusConfig] = await Promise.all([
       API.getLeaves(),
       canEmployees ? API.getEmployees() : Promise.resolve(null),
       API.getJobs(),
-      API.getCandidates(), // Fetch candidates for everyone; backend handles filtering
-      API.getPayrolls(), // Fetch payrolls for everyone; backend handles filtering
-      API.getTaxForms(), // Fetch tax forms for everyone; backend handles filtering
+      API.getCandidates(),
+      API.getPayrolls(),
+      API.getTaxForms(),
       API.getPerformance(),
       API.getPerformanceTemplates(),
-      API.getDashboard()
+      API.getDashboard(),
+      API.getSeparations(),
+      API.getSeparationPolicy(),
+      SeparationPages.can(user, 'manager') || isHR ? API.getSeparationDashboard() : Promise.resolve(null),
+      canReports ? API.getSeparationReports() : Promise.resolve(null),
+      API.getSeparationNotifications(),
+      API.getSeparationStatusConfig(),
     ]);
     if (leaves) Store.setLeaves(leaves);
     if (dashboard) Store.setDashboard(dashboard);
+    if (separations) Store.setSeparations(separations);
+    if (policy) Store.setSeparationPolicy(policy);
+    if (sepDash) Store.setSeparationDashboard(sepDash);
+    if (sepReports) Store.setSeparationReports(sepReports);
+    if (sepNotifs) Store.setSeparationNotifications(sepNotifs);
+    if (sepStatusConfig) Store.setSeparationStatusConfig(sepStatusConfig);
     if (employees) Store.setEmployees(employees);
     if (jobs) Store.setJobs(jobs);
     if (candidates) Store.setCandidates(candidates);
@@ -525,6 +541,203 @@ const App = (() => {
     closeModal();
     toast('Leave applied successfully! Awaiting approval.', 'success');
     navigate('leave', 'apply');
+  }
+
+  function showResignationForm(user) {
+    const pol = Store.getSeparationPolicy();
+    const notice = pol?.defaultNoticePeriodDays || 30;
+    const today = new Date().toISOString().split('T')[0];
+    const minLWD = new Date(Date.now() + notice * 86400000).toISOString().split('T')[0];
+    openModal('Submit Resignation', `
+      <form id="resignation-form">
+        <div class="form-group"><label>Resignation Reason</label>
+          <select id="sepReason" required>
+            <option value="" disabled selected hidden>Select reason</option>
+            <option>Better Opportunity</option><option>Personal Reasons</option>
+            <option>Relocation</option><option>Higher Studies</option><option>Other</option>
+          </select></div>
+        <div class="form-group"><label>Resignation Date</label><input type="date" id="sepResDate" value="${today}" required /></div>
+        <div class="form-group"><label>Proposed Last Working Date</label><input type="date" id="sepLWD" min="${minLWD}" required />
+          <p class="form-hint">Notice period: ${notice} days (earliest LWD: ${minLWD})</p></div>
+        <div class="form-group"><label>Comments</label><textarea id="sepComments" rows="2"></textarea></div>
+        <div class="form-group"><label>Resignation Letter / Documents</label><input type="file" id="sepDocs" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" /></div>
+      </form>`, `
+      <button class="btn btn-secondary" id="resignation-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="resignation-submit" type="button">Submit</button>`);
+    document.getElementById('resignation-cancel').onclick = closeModal;
+    document.getElementById('resignation-submit').onclick = () => submitResignation(user);
+  }
+
+  async function submitResignation(user) {
+    const reason = document.getElementById('sepReason').value;
+    const resignationDate = document.getElementById('sepResDate').value;
+    const proposedLWD = document.getElementById('sepLWD').value;
+    const comments = document.getElementById('sepComments').value.trim();
+    if (!reason || !resignationDate || !proposedLWD) { toast('Fill all required fields', 'error'); return; }
+    try {
+      const files = document.getElementById('sepDocs')?.files;
+      let res;
+      if (files?.length) {
+        const fd = new FormData();
+        fd.append('reason', reason);
+        fd.append('resignationDate', resignationDate);
+        fd.append('proposedLWD', proposedLWD);
+        fd.append('comments', comments);
+        Array.from(files).forEach(f => fd.append('documents', f));
+        res = await API.createSeparationWithDocs(fd);
+      } else {
+        res = await API.createSeparation({ reason, resignationDate, proposedLWD, comments });
+      }
+      if (res) Store.setSeparations([res, ...Store.getSeparations()]);
+      closeModal();
+      toast('Resignation submitted — sent to Manager, HR, and HR Group', 'success');
+      await syncFromApi();
+      navigate('separation', 'my-resignation');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  function bindSeparationEvents(user) {
+    document.getElementById('btn-submit-resignation')?.addEventListener('click', () => showResignationForm(user));
+    document.getElementById('btn-save-sep-policy')?.addEventListener('click', async () => {
+      try {
+        const res = await API.updateSeparationPolicy({
+          defaultNoticePeriodDays: Number(document.getElementById('sep-policy-days').value),
+          exitInterviewMandatory: document.getElementById('sep-policy-exit').checked,
+          allowWithdrawal: document.getElementById('sep-policy-withdraw').checked,
+        });
+        if (res) Store.setSeparationPolicy(res);
+        toast('Policy saved', 'success');
+      } catch (e) { toast(e.message, 'error'); }
+    });
+
+    const sepAction = async (fn, msg) => {
+      try { await fn(); toast(msg, 'success'); await syncFromApi(); render(); }
+      catch (e) { toast(e.message, 'error'); }
+    };
+
+    document.querySelectorAll('[data-sep-withdraw]').forEach(btn => btn.onclick = () => {
+      if (!confirm('Withdraw resignation?')) return;
+      sepAction(() => API.withdrawSeparation(btn.dataset.sepWithdraw), 'Withdrawn');
+    });
+    document.querySelectorAll('[data-sep-mgr-approve]').forEach(btn => btn.onclick = () => {
+      sepAction(() => API.managerApproveSeparation(btn.dataset.sepMgrApprove, ''), 'Reporting Manager approval recorded');
+    });
+    document.querySelectorAll('[data-sep-mgr-reject]').forEach(btn => btn.onclick = () => {
+      const r = prompt('Rejection reason:'); if (!r?.trim()) return;
+      sepAction(() => API.managerRejectSeparation(btn.dataset.sepMgrReject, r.trim()), 'Rejected — employee notified');
+    });
+    document.querySelectorAll('[data-sep-hr-approve]').forEach(btn => btn.onclick = () => {
+      sepAction(() => API.hrApproveSeparation(btn.dataset.sepHrApprove, ''), 'HR approval recorded');
+    });
+    document.querySelectorAll('[data-sep-hr-reject]').forEach(btn => btn.onclick = () => {
+      const r = prompt('Rejection reason:'); if (!r?.trim()) return;
+      sepAction(() => API.hrRejectSeparation(btn.dataset.sepHrReject, r.trim()), 'Rejected by HR — employee notified');
+    });
+    document.querySelectorAll('[data-sep-hrgroup-approve]').forEach(btn => btn.onclick = () => {
+      sepAction(() => API.hrGroupApproveSeparation(btn.dataset.sepHrgroupApprove, ''), 'HR Group approval recorded');
+    });
+    document.querySelectorAll('[data-sep-hrgroup-reject]').forEach(btn => btn.onclick = () => {
+      const r = prompt('Rejection reason:'); if (!r?.trim()) return;
+      sepAction(() => API.hrGroupRejectSeparation(btn.dataset.sepHrgroupReject, r.trim()), 'Rejected by HR Group — employee notified');
+    });
+    document.querySelectorAll('[data-sep-detail]').forEach(btn => btn.onclick = () => {
+      const sep = Store.getSeparations().find(s => s.id === btn.dataset.sepDetail);
+      SeparationPages.showDetailModal(sep);
+    });
+    document.getElementById('btn-upload-sep-doc')?.addEventListener('click', async () => {
+      const id = document.getElementById('btn-upload-sep-doc')?.dataset.sepId;
+      const file = document.getElementById('sep-doc-file')?.files?.[0];
+      const type = document.getElementById('sep-doc-type')?.value || 'Other';
+      if (!file) { toast('Select a file', 'error'); return; }
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('type', type);
+        await API.uploadSeparationDocument(id, fd);
+        toast('Document uploaded', 'success');
+        await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-doc-download]').forEach(btn => btn.onclick = async () => {
+      try {
+        const res = await fetch(`${API.BASE}/separations/${btn.dataset.sepDocDownload}/documents/${btn.dataset.sepDocIndex}`, {
+          headers: API.authHeader(),
+        });
+        if (!res.ok) throw new Error('Download failed');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'document';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-noc]').forEach(sel => sel.onchange = async () => {
+      const comments = prompt('NOC comments (optional):') || '';
+      try {
+        await API.updateSeparationNoc(sel.dataset.sepNoc, sel.dataset.sepNocDept, { status: sel.value, comments });
+        toast('NOC updated', 'success');
+        await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.getElementById('btn-export-sep-csv')?.addEventListener('click', () => {
+      const r = Store.getSeparationReports() || {};
+      const rows = [['Employee', 'ID', 'Status', 'Applied', 'Manager', 'HR', 'HR Group']];
+      (r.timeline || []).forEach(t => rows.push([
+        t.employeeName, t.employeeId, t.status, t.appliedOn,
+        t.approvals?.manager, t.approvals?.hr, t.approvals?.hrGroup,
+      ]));
+      const csv = rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'separation-reports.csv';
+      a.click();
+    });
+    document.querySelectorAll('[data-sep-clearance]').forEach(sel => sel.onchange = async () => {
+      try {
+        await API.updateSeparationClearance(sel.dataset.sepClearance, sel.dataset.sepDept, sel.value);
+        await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-kt-save]').forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.sepKtSave;
+      const input = document.querySelector(`[data-sep-kt-id="${id}"]`);
+      try {
+        await API.updateSeparationKT(id, { replacementEmployeeId: input?.value || '', status: 'Assigned' });
+        toast('KT updated', 'success'); await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-assets-save]').forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.sepAssetsSave;
+      const assets = {};
+      document.querySelectorAll(`[data-sep-asset="${id}"]`).forEach(s => { assets[s.dataset.sepAssetKey] = s.value; });
+      try {
+        await API.updateSeparationAssets(id, assets);
+        toast('Assets saved', 'success'); await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-exit-save]').forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.sepExitSave;
+      const notes = document.querySelector(`[data-sep-exit-id="${id}"]`)?.value || '';
+      try {
+        await API.saveExitInterview(id, { feedback: notes });
+        toast('Exit interview saved', 'success'); await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-settle-save]').forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.sepSettleSave;
+      const net = document.querySelector(`[data-sep-settle-id="${id}"]`)?.value;
+      try {
+        await API.saveSettlement(id, { netPayable: Number(net) });
+        toast('Settlement saved', 'success'); await syncFromApi(); render();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    document.querySelectorAll('[data-sep-complete]').forEach(btn => btn.onclick = () => {
+      if (!confirm('Mark employee as exited?')) return;
+      sepAction(() => API.completeSeparation(btn.dataset.sepComplete), 'Employee marked as exited');
+    });
   }
 
   function showOnboardForm() {
@@ -1690,6 +1903,7 @@ const App = (() => {
     });
 
     document.getElementById('btn-apply-leave')?.addEventListener('click', () => showLeaveForm(user));
+    bindSeparationEvents(user);
 
     document.querySelectorAll('[data-delete-leave]').forEach(btn => {
       btn.addEventListener('click', async () => {

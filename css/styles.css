@@ -1105,6 +1105,56 @@ body {
   color: var(--primary);
 }
 
+/* Separation Dashboard — compact tracker inside Next Holiday–style card */
+.highlight-panel .sep-dashboard-tracker {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.highlight-panel .sep-dashboard-tracker-step {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--text-muted);
+}
+
+.highlight-panel .sep-dashboard-tracker-step.completed {
+  color: var(--success);
+}
+
+.highlight-panel .sep-dashboard-tracker-step.current {
+  color: var(--primary);
+  font-weight: 600;
+  animation: resignationStepPulse 1.5s ease-in-out infinite;
+}
+
+.highlight-panel .sep-dashboard-tracker-step.rejected {
+  color: var(--danger);
+}
+
+.highlight-panel .sep-dashboard-tracker-icon {
+  flex-shrink: 0;
+  width: 0.875rem;
+  min-width: 0.875rem;
+  font-size: 0.7rem;
+  text-align: center;
+  line-height: 1;
+}
+
+.highlight-panel .sep-dashboard-tracker-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .birthday-list {
   list-style: none;
 }
@@ -1333,6 +1383,290 @@ body {
 
 .approval-label { display: block; font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; }
 .approval-status { display: block; font-size: 0.8rem; font-weight: 600; margin-top: 0.15rem; }
+
+.exit-tracker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+}
+
+.exit-tracker-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.exit-tracker-step.completed {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.exit-tracker-step.current {
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.08);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.exit-tracker-step.pending {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.exit-tracker-step.rejected {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.exit-tracker-icon { font-size: 1rem; min-width: 1.25rem; text-align: center; }
+.exit-tracker-label { flex: 1; }
+
+/* Separation module — reuses dashboard-panels / dashboard-side-panels from Main Dashboard */
+.separation-main {
+  min-width: 0;
+}
+
+.separation-sticky-side {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  width: 210px;
+  max-width: 220px;
+  flex-shrink: 0;
+}
+
+.dashboard-panels:has(.sep-sidebar-card) {
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+}
+
+.dashboard-side-panels:has(.sep-sidebar-card) {
+  width: 210px;
+  max-width: 220px;
+}
+
+/* Unified compact sidebar card — status + tracker */
+.sep-sidebar-card {
+  width: 100%;
+  height: auto;
+  padding: 0.375rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  position: sticky;
+  top: 1rem;
+}
+
+.sep-sidebar-status {
+  margin: 0;
+  padding: 0;
+}
+
+.sep-sidebar-status .resignation-status-badge {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  font-weight: 600;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  gap: 0.25rem;
+  animation: none;
+}
+
+.sep-sidebar-divider {
+  height: 1px;
+  margin: 0.375rem 0;
+  background: var(--border);
+}
+
+.sep-sidebar-card .exit-tracker-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-step {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.0625rem 0;
+  margin: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-step.completed {
+  color: var(--success);
+}
+
+#separation-status-sidebar .exit-tracker-step.current {
+  animation: resignationStepPulse 1.5s ease-in-out infinite;
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-step.current {
+  color: var(--primary);
+  font-weight: 600;
+  animation: resignationStepPulse 1.5s ease-in-out infinite;
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-step.pending {
+  color: var(--text-muted);
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-step.rejected {
+  color: var(--danger);
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-icon {
+  flex-shrink: 0;
+  width: 0.875rem;
+  min-width: 0.875rem;
+  font-size: 0.75rem;
+  text-align: center;
+  line-height: 1;
+}
+
+.sep-sidebar-card .exit-tracker-compact .exit-tracker-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.highlight-panel .exit-tracker {
+  margin-top: 0;
+}
+
+/* Recent Resignations — compact dynamic table (Separation Dashboard) */
+.recent-resignations-panel .panel-body {
+  padding: 0;
+}
+
+.recent-resignations-scroll {
+  max-height: 26rem;
+  overflow: auto;
+}
+
+.recent-resignations-table {
+  width: 100%;
+  margin: 0;
+}
+
+.recent-resignations-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.recent-resignations-table th,
+.recent-resignations-table td {
+  padding: 0.65rem 1rem;
+}
+
+.recent-resignations-table .sep-reason-cell {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-resignations-table .sep-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.recent-resignations-table .table-actions .btn-sm {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.resignation-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+  border: 1px solid transparent;
+  animation: resignationStatusIn 0.35s ease;
+}
+
+@keyframes resignationStatusIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes resignationStepPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+.resignation-status-badge.tone-grey {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-color: var(--border);
+}
+
+.resignation-status-badge.tone-blue {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+.resignation-status-badge.tone-green {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: rgba(34, 197, 94, 0.25);
+}
+
+.resignation-status-badge.tone-orange {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: rgba(245, 158, 11, 0.25);
+}
+
+.resignation-status-badge.tone-red {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.resignation-status-badge.tone-purple {
+  background: #f3e8ff;
+  color: #7e22ce;
+  border-color: rgba(126, 34, 206, 0.25);
+}
+
+@media (max-width: 1100px) {
+  .separation-sticky-side {
+    position: static;
+  }
+}
 
 .balance-pills { display: flex; gap: 1rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
 .balance-pill {

@@ -95,6 +95,33 @@ const API = (() => {
     getFeedbacks: () => request('GET', '/performance/feedback'),
     addFeedback: (data) => request('POST', '/performance/feedback', data),
 
+    getSeparations: () => request('GET', '/separations'),
+    getSeparation: (id) => request('GET', `/separations/${id}`),
+    getSeparationDashboard: () => request('GET', '/separations/dashboard'),
+    getSeparationReports: () => request('GET', '/separations/reports'),
+    getSeparationPolicy: () => request('GET', '/separation-policies'),
+    getSeparationStatusConfig: () => request('GET', '/separations/resignation-statuses'),
+    createSeparation: (data) => request('POST', '/separations', data, false, true),
+    createSeparationWithDocs: (fd) => request('POST', '/separations', fd, true, true),
+    managerApproveSeparation: (id, comments) => request('PATCH', `/separations/${id}/manager-approve`, { comments }, false, true),
+    managerRejectSeparation: (id, reason) => request('PATCH', `/separations/${id}/manager-reject`, { reason }, false, true),
+    hrApproveSeparation: (id, comments) => request('PATCH', `/separations/${id}/hr-approve`, { comments }, false, true),
+    hrRejectSeparation: (id, reason) => request('PATCH', `/separations/${id}/hr-reject`, { reason }, false, true),
+    hrGroupApproveSeparation: (id, comments) => request('PATCH', `/separations/${id}/hr-group-approve`, { comments }, false, true),
+    hrGroupRejectSeparation: (id, reason) => request('PATCH', `/separations/${id}/hr-group-reject`, { reason }, false, true),
+    parallelApproveSeparation: (id, approvalKey, decision, comments) => request('PATCH', `/separations/${id}/approve`, { approvalKey, decision, comments }, false, true),
+    withdrawSeparation: (id) => request('PATCH', `/separations/${id}/withdraw`, {}, false, true),
+    updateSeparationNoc: (id, dept, data) => request('PATCH', `/separations/${id}/noc/${dept}`, data, false, true),
+    uploadSeparationDocument: (id, fd) => request('POST', `/separations/${id}/documents`, fd, true, true),
+    getSeparationNotifications: () => request('GET', '/separations/notifications'),
+    updateSeparationClearance: (id, dept, status) => request('PATCH', `/separations/${id}/clearance/${dept}`, { status }, false, true),
+    updateSeparationKT: (id, data) => request('PATCH', `/separations/${id}/kt`, data, false, true),
+    updateSeparationAssets: (id, data) => request('PATCH', `/separations/${id}/assets`, data, false, true),
+    saveExitInterview: (id, data) => request('POST', `/separations/${id}/exit-interview`, data, false, true),
+    saveSettlement: (id, data) => request('POST', `/separations/${id}/settlement`, data, false, true),
+    completeSeparation: (id) => request('PATCH', `/separations/${id}/complete`, {}, false, true),
+    updateSeparationPolicy: (data) => request('POST', '/separation-policies', data, false, true),
+
     isOnline: async () => {
       try {
         const r = await fetch(`${BASE}/health`, { method: 'GET' });

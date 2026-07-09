@@ -11,7 +11,13 @@ const Store = (() => {
     perfTemplates: 'hrms_perf_templates',
     feedbacks: 'hrms_feedbacks',
     attendance: 'hrms_attendance',
-    dashboard: 'hrms_dashboard'
+    dashboard: 'hrms_dashboard',
+    separations: 'hrms_separations',
+    separationPolicy: 'hrms_separation_policy',
+    separationDashboard: 'hrms_separation_dashboard',
+    separationReports: 'hrms_separation_reports',
+    separationNotifications: 'hrms_separation_notifications',
+    separationStatusConfig: 'hrms_separation_status_config'
   };
 
   const APPROVAL_STEPS = [
@@ -224,6 +230,24 @@ const Store = (() => {
   function getDashboard() { return load(KEYS.dashboard, null); }
   function setDashboard(data) { save(KEYS.dashboard, data); }
 
+  function getSeparations() { return load(KEYS.separations, []); }
+  function setSeparations(data) { save(KEYS.separations, data); }
+  function updateSeparation(id, updates) {
+    save(KEYS.separations, getSeparations().map(s => s.id === id ? { ...s, ...updates } : s));
+  }
+  function getSeparationPolicy() { return load(KEYS.separationPolicy, null); }
+  function setSeparationPolicy(data) { save(KEYS.separationPolicy, data); }
+  function getSeparationDashboard() { return load(KEYS.separationDashboard, null); }
+  function setSeparationDashboard(data) { save(KEYS.separationDashboard, data); }
+  function getSeparationReports() { return load(KEYS.separationReports, null); }
+  function setSeparationReports(data) { save(KEYS.separationReports, data); }
+  function getSeparationNotifications() { return load(KEYS.separationNotifications, []); }
+  function setSeparationNotifications(data) { save(KEYS.separationNotifications, data); }
+  function getSeparationStatusConfig() { return load(KEYS.separationStatusConfig, null); }
+  function setSeparationStatusConfig(data) { save(KEYS.separationStatusConfig, data); }
+  function isOwnSeparation(s, user) { return sameEmployeeId(s.employeeId, user?.employeeId); }
+  function isSeparationActive(s) { return s && !['Rejected', 'Withdrawn', 'Separated'].includes(s.status); }
+
   function computeLeaveBalance(userId) {
     const leaves = getLeaves().filter(l => sameEmployeeId(l.employeeId, userId) && isFullyApproved(l));
     let sickUsed = 0, annualUsed = 0;
@@ -257,6 +281,13 @@ const Store = (() => {
     getTaxForms, setTaxForms,
     getPerformance, setPerformance, addPerformance, getPerfTemplates, setPerfTemplates,
     getFeedbacks, setFeedbacks,
-    getAttendance, getDashboard, setDashboard, computeLeaveBalance, uid
+    getAttendance, getDashboard, setDashboard, computeLeaveBalance, uid,
+    getSeparations, setSeparations, updateSeparation,
+    getSeparationPolicy, setSeparationPolicy,
+    getSeparationDashboard, setSeparationDashboard,
+    getSeparationReports, setSeparationReports,
+    getSeparationNotifications, setSeparationNotifications,
+    getSeparationStatusConfig, setSeparationStatusConfig,
+    isOwnSeparation, isSeparationActive
   };
 })();
